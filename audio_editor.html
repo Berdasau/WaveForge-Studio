@@ -1,0 +1,2154 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="WaveForge" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link id="pwaManifestLink" rel="manifest" />
+  <link id="appleTouchIconLink" rel="apple-touch-icon" />
+  <title>WaveForge Studio — Browser Audio Editor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#0b0e14',
+              panel: '#121721',
+              surface: '#1a2230',
+              border: '#263143',
+              accent: '#06b6d4',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #0b0e14;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { height: 8px; width: 8px; }
+    ::-webkit-scrollbar-track { background: #0f141d; }
+    ::-webkit-scrollbar-thumb { background: #2d3b52; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3e506e; }
+
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #263143;
+      height: 5px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #06b6d4;
+      cursor: pointer;
+      box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    @keyframes recPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .recording-active {
+      animation: recPulse 1.3s infinite;
+    }
+
+    #waveformCanvas {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header / Brand Bar -->
+  <header class="w-full bg-studio-panel border-b border-studio-border px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur-md bg-opacity-95">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h2l2-7 4 14 4-10 2 5 2-2h2" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">WaveForge Studio</h1>
+          <span id="pwaStandaloneBadge" class="hidden px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono text-emerald-300">APP</span>
+        </div>
+        <p class="text-[11px] text-slate-400 font-medium hidden sm:block">Multi-Tab Local Audio Editor · Copy, Cut, Trim, Effects &amp; Export</p>
+      </div>
+    </div>
+
+    <!-- Track Source Actions -->
+    <div class="flex flex-wrap items-center gap-2">
+      <input type="file" id="fileInput" accept=".m4a,audio/mp4,audio/x-m4a,.wma,audio/x-ms-wma,audio/wma,.wav,.mp3,.ogg,.flac,.aac,.webm,audio/*" class="hidden" />
+      <button id="btnInstallApp" type="button" title="Install WaveForge Studio on your Home Screen" class="px-3 py-2 rounded-lg bg-studio-surface hover:bg-cyan-500/20 border border-studio-border text-xs sm:text-sm font-medium text-cyan-300 flex items-center gap-2 transition active:scale-95">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 18V6m0 12l-4-4m4 4l4-4M4 20h16" />
+        </svg>
+        <span class="hidden sm:inline">Home Screen</span>
+      </button>
+      <button id="btnUpload" title="Open Audio File (M4A / iPhone Voice Memos, WMA, WAV, MP3, OGG, FLAC, AAC, WebM)" class="px-3 py-2 rounded-lg bg-studio-surface hover:bg-slate-700/80 border border-studio-border text-xs sm:text-sm font-medium text-slate-200 flex items-center gap-2 transition active:scale-95">
+        <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span>Upload</span>
+      </button>
+
+      <button id="btnRecord" title="Record from Microphone" class="px-3 py-2 rounded-lg bg-studio-surface hover:bg-red-500/20 border border-studio-border text-xs sm:text-sm font-medium text-slate-200 flex items-center gap-2 transition active:scale-95">
+        <span id="recordDot" class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+        <span id="recordText">Record</span>
+      </button>
+
+      <button id="btnDemo" title="Synthesize a musical demo track" class="px-3 py-2 rounded-lg bg-studio-surface hover:bg-emerald-500/20 border border-studio-border text-xs sm:text-sm font-medium text-emerald-300 flex items-center gap-2 transition active:scale-95">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+        </svg>
+        <span>Demo</span>
+      </button>
+
+      <button id="btnTestTone" title="Play a short beep to verify speaker output" class="px-3 py-2 rounded-lg bg-studio-surface hover:bg-amber-500/20 border border-studio-border text-xs sm:text-sm font-medium text-amber-300 flex items-center gap-2 transition active:scale-95">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07" />
+        </svg>
+        <span class="hidden sm:inline">Test Sound</span>
+      </button>
+
+      <button id="btnExport" disabled title="Export active tab as 16-bit PCM WAV" class="px-3.5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold text-slate-950 flex items-center gap-2 shadow-lg shadow-cyan-500/15 transition active:scale-95">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Export WAV</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-6 py-4 flex flex-col gap-3.5">
+
+    <!-- Multi-Tab Strip (shown when 1+ clips are open) -->
+    <section id="tabBarWrapper" class="hidden w-full flex items-center gap-2 overflow-x-auto pb-1">
+      <div id="tabList" class="flex items-center gap-1.5 min-w-0"></div>
+      <button id="btnNewTabUpload" title="Open another audio file in a new tab" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-studio-panel hover:bg-studio-surface border border-dashed border-studio-border text-xs text-slate-400 hover:text-cyan-300 flex items-center gap-1 transition">
+        <span>+ Open File</span>
+      </button>
+    </section>
+
+    <!-- Editing Toolbar -->
+    <section class="w-full bg-studio-panel border border-studio-border rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 shadow-xl shadow-black/20">
+      <!-- Primary Edit Actions -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="btnCopy" disabled title="Copy selection (Ctrl/Cmd + C)" class="px-2.5 sm:px-3 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          <span>Copy</span>
+        </button>
+
+        <button id="btnCut" disabled title="Cut selection (Ctrl/Cmd + X)" class="px-2.5 sm:px-3 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"/></svg>
+          <span>Cut</span>
+        </button>
+
+        <button id="btnPaste" disabled title="Paste at playhead or replace selection (Ctrl/Cmd + V)" class="px-2.5 sm:px-3 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          <span>Paste</span>
+        </button>
+
+        <button id="btnPasteNew" disabled title="Open copied/cut audio in a brand-new tab" class="px-2.5 sm:px-3 py-2 rounded-lg bg-studio-surface hover:bg-emerald-500/20 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Paste to New Tab</span>
+        </button>
+
+        <div class="w-px h-6 bg-studio-border mx-0.5 hidden sm:block"></div>
+
+        <button id="btnTrim" disabled title="Keep only the selected region" class="px-2.5 sm:px-3 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6h12v12"/></svg>
+          <span>Trim</span>
+        </button>
+
+        <button id="btnDelete" disabled title="Delete selected region (Del / Backspace)" class="px-2.5 sm:px-3 py-2 rounded-lg bg-studio-surface hover:bg-red-500/20 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          <span>Delete</span>
+        </button>
+
+        <div class="w-px h-6 bg-studio-border mx-0.5 hidden md:block"></div>
+
+        <button id="btnFadeIn" disabled title="Apply smooth Fade In to selection (or full track)" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 19L21 5v14H3z"/></svg>
+          <span class="hidden md:inline">Fade In</span>
+        </button>
+
+        <button id="btnFadeOut" disabled title="Apply smooth Fade Out to selection (or full track)" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 19L3 5v14h18z"/></svg>
+          <span class="hidden md:inline">Fade Out</span>
+        </button>
+
+        <button id="btnNormalize" disabled title="Normalize peak volume to -0.5 dB" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 12h3m3-6v12m4-9v6m3-3h3"/></svg>
+          <span class="hidden lg:inline">Normalize</span>
+        </button>
+
+        <button id="btnReverse" disabled title="Reverse selection (or full track)" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-pink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+          <span class="hidden lg:inline">Reverse</span>
+        </button>
+
+        <button id="btnDeClick" disabled title="Smooth click-free crossfade on selection edges (or ends)" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-cyan-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          <span class="hidden xl:inline">De-Click</span>
+        </button>
+      </div>
+
+      <!-- History & Zoom Controls -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btnUndo" disabled title="Undo (Ctrl/Cmd + Z)" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1 transition">
+          <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4"/></svg>
+          <span class="hidden sm:inline">Undo</span>
+        </button>
+
+        <button id="btnRedo" disabled title="Redo (Ctrl/Cmd + Y)" class="px-2.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium flex items-center gap-1 transition">
+          <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2m15-7l-4-4m4 4l-4 4"/></svg>
+          <span class="hidden sm:inline">Redo</span>
+        </button>
+
+        <div class="w-px h-6 bg-studio-border mx-0.5 hidden sm:block"></div>
+
+        <!-- Grouped Zoom Controls -->
+        <div class="flex items-center rounded-lg bg-studio-surface border border-studio-border overflow-hidden divide-x divide-studio-border">
+          <button id="btnZoomOut" disabled title="Zoom Out" class="px-2.5 py-2 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-mono transition">
+            −
+          </button>
+          <span id="zoomLabel" class="px-2.5 py-2 font-mono text-[11px] text-slate-300 bg-studio-bg/60 min-w-[46px] text-center select-none">1.0×</span>
+          <button id="btnZoomIn" disabled title="Zoom In" class="px-2.5 py-2 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-mono transition">
+            +
+          </button>
+          <button id="btnFit" disabled title="Fit to Window" class="px-2.5 py-2 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-xs font-medium text-slate-200 transition">
+            Fit
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Waveform Editor Stage -->
+    <section id="dropZone" class="relative w-full bg-studio-panel border border-studio-border rounded-2xl overflow-hidden shadow-2xl shadow-black/40 flex flex-col">
+      <!-- Track Info Header -->
+      <div class="px-4 py-2.5 bg-studio-surface/60 border-b border-studio-border flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" id="statusIndicator"></span>
+          <span id="trackName" class="font-semibold text-slate-200 truncate">No audio loaded</span>
+          <span id="trackMeta" class="font-mono text-[11px] text-slate-400 hidden sm:inline"></span>
+        </div>
+
+        <!-- Audio Quality Chain Controls -->
+        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          <button id="btnQualityHPF" type="button" title="High-Pass Filter (80 Hz) — cuts wind, handling rumble & low hum" class="px-2.5 py-1 rounded-full bg-studio-bg border border-studio-border text-slate-400 hover:text-cyan-200 transition">
+            HPF 80Hz
+          </button>
+          <button id="btnQualityVoice" type="button" title="Voice Clarity EQ — boosts speech presence (2.8 kHz) & tames harshness" class="px-2.5 py-1 rounded-full bg-studio-bg border border-studio-border text-slate-400 hover:text-emerald-200 transition">
+            Voice EQ
+          </button>
+          <button id="btnQualityComp" type="button" title="Broadcast Compressor / Limiter — evens out quiet & loud speech" class="px-2.5 py-1 rounded-full bg-studio-bg border border-studio-border text-slate-400 hover:text-amber-200 transition">
+            Comp/Limit
+          </button>
+          <select id="exportBitDepth" title="WAV Export Bit Depth" class="px-2 py-1 rounded-full bg-studio-bg border border-studio-border font-mono text-slate-300 outline-none cursor-pointer">
+            <option value="16">16-bit WAV</option>
+            <option value="24" selected>24-bit WAV</option>
+          </select>
+        </div>
+
+        <!-- Clipboard indicator -->
+        <div id="clipboardBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-mono text-[11px]">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/></svg>
+          <span id="clipboardText">Clipboard: 0.00s</span>
+        </div>
+      </div>
+
+      <!-- Scrollable Canvas Wrapper -->
+      <div id="waveformScroll" class="relative w-full overflow-x-auto overflow-y-hidden bg-[#080b10]">
+        <!-- Empty State Overlay -->
+        <div id="emptyState" class="w-full h-[300px] sm:h-[360px] flex flex-col items-center justify-center p-6 text-center select-none">
+          <div class="w-16 h-16 rounded-2xl bg-studio-surface border border-studio-border flex items-center justify-center mb-4 text-cyan-400 shadow-lg">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+            </svg>
+          </div>
+          <h2 class="text-lg font-semibold text-white mb-1">Drop an audio file here</h2>
+          <p class="text-sm text-slate-400 max-w-md mb-5">
+            Supports <span class="text-slate-200 font-medium">M4A (iPhone Voice Memos)</span>, <span class="text-slate-200 font-medium">WMA</span>, MP3, WAV, OGG, FLAC, AAC, and WebM. Everything stays local in your browser.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onclick="document.getElementById('fileInput').click()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition shadow-lg shadow-cyan-500/20">
+              Choose Audio File
+            </button>
+            <button type="button" onclick="document.getElementById('btnDemo').click()" class="px-4 py-2 rounded-xl bg-studio-surface hover:bg-slate-700 border border-studio-border text-emerald-300 font-medium text-sm transition">
+              Load Demo Track
+            </button>
+          </div>
+        </div>
+
+        <!-- Actual High-DPI Canvas Container -->
+        <div id="canvasWrapper" class="hidden relative h-[300px] sm:h-[360px] w-full">
+          <canvas id="waveformCanvas" class="block h-full cursor-crosshair"></canvas>
+        </div>
+      </div>
+
+      <!-- Zoom Timeline Pan / Scrubber Bar -->
+      <div id="zoomScrollBar" class="hidden px-3 sm:px-4 py-2 bg-[#0d121a] border-t border-studio-border flex items-center gap-2.5">
+        <button id="btnPanLeft" type="button" title="Scroll left" class="px-2 py-1 rounded-md bg-studio-surface hover:bg-slate-700 border border-studio-border text-slate-300 text-xs transition active:scale-95">
+          ‹
+        </button>
+        <input id="panSlider" type="range" min="0" max="100" step="0.1" value="0" class="studio-slider flex-1" aria-label="Scroll zoomed waveform horizontally" />
+        <button id="btnPanRight" type="button" title="Scroll right" class="px-2 py-1 rounded-md bg-studio-surface hover:bg-slate-700 border border-studio-border text-slate-300 text-xs transition active:scale-95">
+          ›
+        </button>
+        <span id="panPercent" class="font-mono text-[10px] text-slate-400 w-9 text-right">0%</span>
+      </div>
+
+      <!-- Time & Selection Readout Bar -->
+      <div class="px-4 py-2.5 bg-studio-surface/40 border-t border-studio-border grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+        <div class="flex items-center justify-between sm:justify-start gap-2 bg-studio-bg/60 px-3 py-1.5 rounded-lg border border-studio-border/60">
+          <span class="text-slate-500 uppercase text-[10px] font-sans font-semibold">Playhead</span>
+          <span id="readoutPlayhead" class="text-cyan-300 font-semibold">00:00.00</span>
+        </div>
+        <div class="flex items-center justify-between sm:justify-start gap-2 bg-studio-bg/60 px-3 py-1.5 rounded-lg border border-studio-border/60">
+          <span class="text-slate-500 uppercase text-[10px] font-sans font-semibold">Total</span>
+          <span id="readoutDuration" class="text-slate-200">00:00.00</span>
+        </div>
+        <div class="flex items-center justify-between sm:justify-start gap-2 bg-studio-bg/60 px-3 py-1.5 rounded-lg border border-studio-border/60">
+          <span class="text-slate-500 uppercase text-[10px] font-sans font-semibold">Selection</span>
+          <span id="readoutSelection" class="text-amber-300">—</span>
+        </div>
+        <div class="flex items-center justify-between sm:justify-start gap-2 bg-studio-bg/60 px-3 py-1.5 rounded-lg border border-studio-border/60">
+          <span class="text-slate-500 uppercase text-[10px] font-sans font-semibold">Sel. Len</span>
+          <span id="readoutSelLength" class="text-emerald-300">0.00s</span>
+        </div>
+      </div>
+
+      <!-- Drag overlay -->
+      <div id="dragOverlay" class="hidden absolute inset-0 bg-cyan-500/15 backdrop-blur-[2px] border-2 border-dashed border-cyan-400 rounded-2xl flex items-center justify-center pointer-events-none z-20">
+        <div class="bg-studio-panel/95 px-6 py-4 rounded-xl border border-cyan-400/50 shadow-2xl text-cyan-300 font-semibold text-base">
+          Drop audio file to open in a new tab
+        </div>
+      </div>
+    </section>
+
+    <!-- Transport / Playback Controls -->
+    <section class="w-full bg-studio-panel border border-studio-border rounded-2xl px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl shadow-black/20">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <button id="btnStop" disabled title="Stop and return to start" class="w-10 h-10 rounded-full bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border flex items-center justify-center text-slate-200 transition active:scale-95">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        </button>
+
+        <button id="btnPlay" disabled title="Play / Pause (Space)" class="w-12 h-12 rounded-full bg-gradient-to-br from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-950 shadow-lg shadow-cyan-500/25 transition active:scale-95">
+          <svg id="iconPlay" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="iconPause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+        </button>
+
+        <button id="btnPlaySelection" disabled title="Play only the selected region" class="px-3 py-2 rounded-xl bg-studio-surface hover:bg-amber-500/20 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs font-medium text-amber-300 flex items-center gap-1.5 transition active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <span>Play Sel</span>
+        </button>
+
+        <button id="btnLoop" title="Toggle Loop Playback" class="px-2.5 py-2 rounded-xl bg-studio-surface hover:bg-slate-700 border border-studio-border text-xs font-medium text-slate-400 flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span class="hidden sm:inline">Loop</span>
+        </button>
+
+        <button id="btnClearSel" disabled title="Clear selection" class="px-2.5 py-2 rounded-xl bg-studio-surface hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed border border-studio-border text-xs text-slate-400 hover:text-slate-200 transition">
+          Clear Sel
+        </button>
+
+        <!-- Speed Control -->
+        <select id="speedSelect" title="Playback speed" class="px-2.5 py-2 rounded-xl bg-studio-surface border border-studio-border text-xs font-mono text-slate-200 outline-none cursor-pointer">
+          <option value="0.5">0.5×</option>
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2.0×</option>
+        </select>
+      </div>
+
+      <!-- Live Timecode, VU Bar & Volume -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4 flex-1 justify-center sm:justify-end">
+        <div class="flex items-center gap-1.5 bg-studio-bg/80 px-3 py-1.5 rounded-xl border border-studio-border font-mono text-xs sm:text-sm tracking-tight shadow-inner">
+          <span id="livePlayDot" class="w-2 h-2 rounded-full bg-slate-600 transition-colors"></span>
+          <span id="transportCurrent" class="text-cyan-300 font-semibold">00:00.00</span>
+          <span class="text-slate-600">/</span>
+          <span id="transportTotal" class="text-slate-400">00:00.00</span>
+        </div>
+
+        <div class="flex items-center gap-2 bg-studio-bg/80 px-2.5 py-1.5 rounded-xl border border-studio-border" title="Live Audio Output Level">
+          <span class="text-[9px] font-sans font-semibold uppercase tracking-wider text-slate-500">VU</span>
+          <div class="w-20 sm:w-28 h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800 relative">
+            <div id="vuBarFill" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-[width] duration-75"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnMute" title="Mute / Unmute" class="p-1.5 rounded-lg bg-studio-surface hover:bg-slate-700 border border-studio-border text-slate-300 hover:text-white transition">
+            <svg id="iconVolOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+            </svg>
+            <svg id="iconVolOff" class="w-4 h-4 text-red-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+            </svg>
+          </button>
+          <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="1" class="studio-slider w-20 sm:w-28" />
+          <span id="volumeLabel" class="font-mono text-[11px] text-slate-400 w-9 text-right">100%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Subtle Keyboard Shortcut Legend -->
+    <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500 pt-1">
+      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-panel border border-studio-border text-slate-400 font-mono">Space</kbd> Play/Pause</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-panel border border-studio-border text-slate-400 font-mono">Ctrl/⌘+C</kbd> Copy</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-panel border border-studio-border text-slate-400 font-mono">Ctrl/⌘+X</kbd> Cut</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-panel border border-studio-border text-slate-400 font-mono">Ctrl/⌘+V</kbd> Paste</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-panel border border-studio-border text-slate-400 font-mono">Ctrl/⌘+Z</kbd> Undo</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-studio-panel border border-studio-border text-slate-400 font-mono">Del</kbd> Delete Sel</span>
+      <span class="hidden sm:inline">Tip: Drag the amber edges of a selection to fine-tune start &amp; end.</span>
+    </footer>
+  </main>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Unsupported Codec / WMA Help Modal -->
+  <div id="codecModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-studio-panel border border-studio-border rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 bg-studio-surface/60 border-b border-studio-border flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <h3 id="codecModalTitle" class="text-sm font-semibold text-white">Audio Format Not Supported by Browser</h3>
+        </div>
+        <button id="btnCloseCodecModal" class="p-1.5 rounded-lg hover:bg-slate-700/70 text-slate-400 hover:text-white transition" aria-label="Close modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <p id="codecModalBody"></p>
+        <div class="bg-studio-bg/80 border border-studio-border rounded-xl p-3.5 space-y-2">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">Quick Conversion Options</p>
+          <ul class="space-y-1.5 text-xs text-slate-300 list-disc list-inside">
+            <li><a href="https://cloudconvert.com/wma-to-wav" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline font-medium">CloudConvert</a> — free online WMA to WAV / MP3 / M4A converter</li>
+            <li><strong class="text-slate-100">VLC Media Player</strong> — <em>Media → Convert / Save</em> to export as MP3 or WAV</li>
+            <li><strong class="text-slate-100">Audacity</strong> — open with FFmpeg plugin and export as WAV or M4A</li>
+          </ul>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          Once converted to <span class="font-mono text-slate-200">.wav</span>, <span class="font-mono text-slate-200">.m4a</span>, or <span class="font-mono text-slate-200">.mp3</span>, upload it right back here to edit.
+        </p>
+      </div>
+      <div class="px-5 py-3 bg-studio-surface/40 border-t border-studio-border flex justify-end gap-2">
+        <button id="btnCodecModalTryAnother" class="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs transition">
+          Choose Another File
+        </button>
+        <button id="btnCodecModalDismiss" class="px-3.5 py-2 rounded-lg bg-studio-surface hover:bg-slate-700 border border-studio-border text-slate-200 font-medium text-xs transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add to Home Screen Guide Modal -->
+  <div id="installModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-studio-panel border border-studio-border rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 bg-studio-surface/60 border-b border-studio-border flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-cyan-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18V6m0 12l-4-4m4 4l4-4M4 20h16" />
+          </svg>
+          <h3 class="text-sm font-semibold text-white">Add WaveForge to Home Screen</h3>
+        </div>
+        <button id="btnCloseInstallModal" type="button" class="p-1.5 rounded-lg hover:bg-slate-700/70 text-slate-400 hover:text-white transition" aria-label="Close modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div class="bg-studio-bg/80 border border-studio-border rounded-xl p-3.5 space-y-1.5">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">iPhone / iPad (Safari)</p>
+          <p class="text-xs text-slate-300">1. Tap the <strong class="text-white">Share</strong> button (box with upward arrow).</p>
+          <p class="text-xs text-slate-300">2. Scroll down and tap <strong class="text-white">Add to Home Screen</strong>, then tap <strong class="text-white">Add</strong>.</p>
+        </div>
+        <div class="bg-studio-bg/80 border border-studio-border rounded-xl p-3.5 space-y-1.5">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Android / Desktop (Chrome &amp; Edge)</p>
+          <p class="text-xs text-slate-300">Open the browser menu (<strong class="text-white">⋮</strong>) and choose <strong class="text-white">Install app</strong> or <strong class="text-white">Add to Home screen</strong>.</p>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          Note: If you are viewing inside an embedded preview frame, open the page in its own browser tab first so the Home Screen option appears.
+        </p>
+      </div>
+      <div class="px-5 py-3 bg-studio-surface/40 border-t border-studio-border flex justify-end">
+        <button id="btnDismissInstallModal" type="button" class="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs transition">
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * WaveForge Studio — Multi-Tab Local Browser Audio Editor
+     * Pure Web Audio API + High-DPI HTML5 Canvas
+     */
+    (function () {
+      const MAX_HISTORY = 25;
+      const EDGE_GRAB_PX = 10;
+
+      // --- Shared Audio Context & Clipboard ---
+      let audioCtx = null;
+      let iosUnlocked = false;
+      let clipboardBuffer = null;
+
+      // --- Multi-Tab State ---
+      let tabs = [];
+      let activeTabId = null;
+      let nextTabId = 1;
+
+      // --- Playback State ---
+      let sourceNode = null;
+      let hpfNode = null;
+      let voiceEqNode = null;
+      let compressorNode = null;
+      let gainNode = null;
+      let analyserNode = null;
+      let vuDataArray = null;
+
+      // --- Audio Quality Chain State ---
+      let qualityHPF = true;
+      let qualityVoiceEQ = false;
+      let qualityCompressor = true;
+      let isPlaying = false;
+      let isLooping = false;
+      let playbackRate = 1.0;
+      let isMuted = false;
+      let lastVolume = 1.0;
+      let playbackStartedAt = 0;
+      let playbackOffset = 0;
+      let playbackStopAt = null;
+      let rafId = null;
+
+      // --- Recording State ---
+      let mediaRecorder = null;
+      let recordingChunks = [];
+      let isRecording = false;
+      let recordTimer = null;
+      let recordSeconds = 0;
+
+      // --- Pointer Drag State ---
+      let isDragging = false;
+      let dragMode = 'new'; // 'new' | 'start' | 'end'
+      let dragAnchor = 0;
+
+      // --- DOM Helper ---
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        fileInput: $('fileInput'),
+        btnUpload: $('btnUpload'),
+        btnNewTabUpload: $('btnNewTabUpload'),
+        btnRecord: $('btnRecord'),
+        recordDot: $('recordDot'),
+        recordText: $('recordText'),
+        btnDemo: $('btnDemo'),
+        btnTestTone: $('btnTestTone'),
+        btnExport: $('btnExport'),
+
+        tabBarWrapper: $('tabBarWrapper'),
+        tabList: $('tabList'),
+
+        btnCopy: $('btnCopy'),
+        btnCut: $('btnCut'),
+        btnPaste: $('btnPaste'),
+        btnPasteNew: $('btnPasteNew'),
+        btnTrim: $('btnTrim'),
+        btnDelete: $('btnDelete'),
+        btnFadeIn: $('btnFadeIn'),
+        btnFadeOut: $('btnFadeOut'),
+        btnNormalize: $('btnNormalize'),
+        btnReverse: $('btnReverse'),
+        btnDeClick: $('btnDeClick'),
+        btnUndo: $('btnUndo'),
+        btnRedo: $('btnRedo'),
+        btnZoomIn: $('btnZoomIn'),
+        btnZoomOut: $('btnZoomOut'),
+        btnFit: $('btnFit'),
+
+        btnQualityHPF: $('btnQualityHPF'),
+        btnQualityVoice: $('btnQualityVoice'),
+        btnQualityComp: $('btnQualityComp'),
+        exportBitDepth: $('exportBitDepth'),
+        zoomLabel: $('zoomLabel'),
+
+        btnStop: $('btnStop'),
+        btnPlay: $('btnPlay'),
+        iconPlay: $('iconPlay'),
+        iconPause: $('iconPause'),
+        btnPlaySelection: $('btnPlaySelection'),
+        btnLoop: $('btnLoop'),
+        btnClearSel: $('btnClearSel'),
+        speedSelect: $('speedSelect'),
+        btnMute: $('btnMute'),
+        iconVolOn: $('iconVolOn'),
+        iconVolOff: $('iconVolOff'),
+        volumeSlider: $('volumeSlider'),
+        volumeLabel: $('volumeLabel'),
+        livePlayDot: $('livePlayDot'),
+        transportCurrent: $('transportCurrent'),
+        transportTotal: $('transportTotal'),
+        vuBarFill: $('vuBarFill'),
+
+        trackName: $('trackName'),
+        trackMeta: $('trackMeta'),
+        clipboardBadge: $('clipboardBadge'),
+        clipboardText: $('clipboardText'),
+
+        readoutPlayhead: $('readoutPlayhead'),
+        readoutDuration: $('readoutDuration'),
+        readoutSelection: $('readoutSelection'),
+        readoutSelLength: $('readoutSelLength'),
+        toastContainer: $('toastContainer'),
+
+        dropZone: $('dropZone'),
+        dragOverlay: $('dragOverlay'),
+        waveformScroll: $('waveformScroll'),
+        emptyState: $('emptyState'),
+        canvasWrapper: $('canvasWrapper'),
+        canvas: $('waveformCanvas'),
+        zoomScrollBar: $('zoomScrollBar'),
+        panSlider: $('panSlider'),
+        panPercent: $('panPercent'),
+        btnPanLeft: $('btnPanLeft'),
+        btnPanRight: $('btnPanRight'),
+
+        codecModal: $('codecModal'),
+        codecModalTitle: $('codecModalTitle'),
+        codecModalBody: $('codecModalBody'),
+        btnCloseCodecModal: $('btnCloseCodecModal'),
+        btnCodecModalDismiss: $('btnCodecModalDismiss'),
+        btnCodecModalTryAnother: $('btnCodecModalTryAnother'),
+
+        btnInstallApp: $('btnInstallApp'),
+        pwaStandaloneBadge: $('pwaStandaloneBadge'),
+        installModal: $('installModal'),
+        btnCloseInstallModal: $('btnCloseInstallModal'),
+        btnDismissInstallModal: $('btnDismissInstallModal'),
+      };
+
+      // --- PWA Manifest & Icon Setup (single-file compatible) ---
+      let deferredInstallPrompt = null;
+      (function initPWA() {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#10b981"/></linearGradient></defs><rect width="192" height="192" rx="42" fill="#0b0e14"/><rect x="16" y="16" width="160" height="160" rx="34" fill="url(#g)" opacity="0.16"/><path d="M32 98h18l16-44 30 88 28-68 16 32 14-14h24" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        const iconUrl = `data:image/svg+xml,${encodeURIComponent(iconSvg)}`;
+        const touchLink = document.getElementById('appleTouchIconLink');
+        if (touchLink) touchLink.href = iconUrl;
+
+        const manifestLink = document.getElementById('pwaManifestLink');
+        if (manifestLink) {
+          const manifest = {
+            name: 'WaveForge Studio',
+            short_name: 'WaveForge',
+            display: 'standalone',
+            background_color: '#0b0e14',
+            theme_color: '#0b0e14',
+            icons: [{ src: iconUrl, sizes: '192x192 512x512', type: 'image/svg+xml', purpose: 'any' }],
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          manifestLink.href = URL.createObjectURL(blob);
+        }
+
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (isStandalone) {
+          if (els.pwaStandaloneBadge) els.pwaStandaloneBadge.classList.remove('hidden');
+          if (els.btnInstallApp) els.btnInstallApp.classList.add('hidden');
+        }
+      })();
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (els.btnInstallApp) {
+          els.btnInstallApp.classList.add('border-cyan-500/50', 'bg-cyan-500/10');
+        }
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        if (els.installModal) els.installModal.classList.add('hidden');
+        if (els.btnInstallApp) els.btnInstallApp.classList.add('hidden');
+        if (els.pwaStandaloneBadge) els.pwaStandaloneBadge.classList.remove('hidden');
+        showToast('WaveForge Studio added to your Home Screen!', 'success');
+      });
+
+      const ctx = els.canvas ? els.canvas.getContext('2d') : null;
+
+      // --- Tab Helpers ---
+      function getActiveTab() {
+        return tabs.find((t) => t.id === activeTabId) || null;
+      }
+
+      function createTab(name, buffer, initialSel = null) {
+        const id = nextTabId++;
+        const tab = {
+          id,
+          name: name || `Track_${id}.wav`,
+          buffer,
+          undoStack: [],
+          redoStack: [],
+          selStart: initialSel ? initialSel[0] : null,
+          selEnd: initialSel ? initialSel[1] : null,
+          playhead: 0,
+          zoom: 1,
+          scrollLeft: 0,
+        };
+        tabs.push(tab);
+        switchTab(id);
+        return tab;
+      }
+
+      function switchTab(id) {
+        const current = getActiveTab();
+        if (current) {
+          current.scrollLeft = els.waveformScroll.scrollLeft;
+        }
+        stopPlayback();
+        activeTabId = id;
+        const next = getActiveTab();
+        renderTabs();
+        updateUI();
+        if (next) {
+          drawWaveform();
+          els.waveformScroll.scrollLeft = next.scrollLeft || 0;
+          updatePanSlider();
+        }
+      }
+
+      function closeTab(id) {
+        const idx = tabs.findIndex((t) => t.id === id);
+        if (idx === -1) return;
+        if (id === activeTabId) stopPlayback();
+        tabs.splice(idx, 1);
+        if (tabs.length === 0) {
+          activeTabId = null;
+        } else if (id === activeTabId) {
+          const fallback = tabs[Math.max(0, idx - 1)];
+          activeTabId = fallback.id;
+        }
+        renderTabs();
+        updateUI();
+        drawWaveform();
+      }
+
+      function renderTabs() {
+        if (!els.tabBarWrapper || !els.tabList) return;
+        els.tabBarWrapper.classList.toggle('hidden', tabs.length === 0);
+        els.tabList.innerHTML = '';
+
+        tabs.forEach((tab) => {
+          const isActive = tab.id === activeTabId;
+          const btn = document.createElement('div');
+          btn.className = `group flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition select-none max-w-[200px] ${
+            isActive
+              ? 'bg-studio-surface border-cyan-500/60 text-cyan-200 shadow-sm shadow-cyan-500/10'
+              : 'bg-studio-panel border-studio-border text-slate-400 hover:text-slate-200 hover:bg-studio-surface/60'
+          }`;
+
+          const label = document.createElement('span');
+          label.className = 'truncate';
+          label.textContent = tab.name;
+          label.title = `${tab.name} (${tab.buffer.duration.toFixed(2)}s)`;
+
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'shrink-0 text-slate-500 hover:text-red-400 px-0.5 rounded transition';
+          closeBtn.textContent = '×';
+          closeBtn.title = 'Close tab';
+          closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeTab(tab.id);
+          });
+
+          btn.addEventListener('click', () => {
+            if (tab.id !== activeTabId) switchTab(tab.id);
+          });
+
+          btn.appendChild(label);
+          btn.appendChild(closeBtn);
+          els.tabList.appendChild(btn);
+        });
+      }
+
+      // --- Audio Context & Unlock ---
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (!iosUnlocked && audioCtx) {
+          try {
+            const silentBuf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+            const silentSrc = audioCtx.createBufferSource();
+            silentSrc.buffer = silentBuf;
+            silentSrc.connect(audioCtx.destination);
+            silentSrc.start(0);
+            iosUnlocked = true;
+          } catch (_) {}
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      ['touchstart', 'touchend', 'mousedown', 'keydown'].forEach((ev) => {
+        window.addEventListener(ev, () => {
+          if (!iosUnlocked || (audioCtx && audioCtx.state === 'suspended')) {
+            ensureAudioCtx();
+          }
+        }, { once: true, passive: true });
+      });
+
+      // --- Format & Toast Helpers ---
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) sec = 0;
+        const mins = Math.floor(sec / 60);
+        const rem = sec % 60;
+        const s = Math.floor(rem);
+        const cs = Math.floor((rem - s) * 100);
+        return `${String(mins).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+      }
+
+      function showToast(message, type = 'info') {
+        if (!els.toastContainer) return;
+        const colors = {
+          success: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200',
+          warn: 'bg-amber-500/15 border-amber-500/40 text-amber-200',
+          error: 'bg-red-500/15 border-red-500/40 text-red-200',
+          info: 'bg-studio-panel/95 border-studio-border text-slate-200',
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-200 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 220);
+        }, 2600);
+      }
+
+      function showCodecErrorModal(fileName, isWma) {
+        if (isWma) {
+          els.codecModalTitle.textContent = 'WMA Files Need a Quick Conversion';
+          els.codecModalBody.innerHTML =
+            `Modern web browsers (Safari, Chrome, Firefox, and Edge) do not include a built-in decoder for Microsoft's proprietary <span class="font-mono text-amber-300">.wma</span> codec, so <span class="font-medium text-white">${fileName}</span> couldn't be decoded directly in your browser.`;
+        } else {
+          els.codecModalTitle.textContent = 'Could Not Decode Audio File';
+          els.codecModalBody.innerHTML =
+            `Your browser could not decode <span class="font-medium text-white">${fileName}</span>. The file may use an unsupported codec or be damaged. Converting it to <span class="font-mono text-slate-100">.wav</span>, <span class="font-mono text-slate-100">.m4a</span>, or <span class="font-mono text-slate-100">.mp3</span> will let you edit it immediately.`;
+        }
+        els.codecModal.classList.remove('hidden');
+      }
+
+      function hideCodecErrorModal() {
+        els.codecModal.classList.add('hidden');
+      }
+
+      // --- Buffer Helpers ---
+      function hasSelection(tab = getActiveTab()) {
+        return !!(tab && tab.buffer && tab.selStart !== null && tab.selEnd !== null && Math.abs(tab.selEnd - tab.selStart) > 0.005);
+      }
+
+      function getNormalizedSelection(tab = getActiveTab()) {
+        if (!hasSelection(tab)) return null;
+        const s = Math.max(0, Math.min(tab.selStart, tab.selEnd));
+        const e = Math.min(tab.buffer.duration, Math.max(tab.selStart, tab.selEnd));
+        return [s, e];
+      }
+
+      function cloneBuffer(buffer) {
+        const ac = ensureAudioCtx();
+        const copy = ac.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+        for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+          copy.copyToChannel(buffer.getChannelData(ch).slice(), ch);
+        }
+        return copy;
+      }
+
+      function pushHistory(tab) {
+        if (!tab || !tab.buffer) return;
+        tab.undoStack.push(cloneBuffer(tab.buffer));
+        if (tab.undoStack.length > MAX_HISTORY) tab.undoStack.shift();
+        tab.redoStack = [];
+      }
+
+      function sliceBuffer(buffer, startSec, endSec) {
+        const ac = ensureAudioCtx();
+        const sr = buffer.sampleRate;
+        const startFrame = Math.max(0, Math.floor(startSec * sr));
+        const endFrame = Math.min(buffer.length, Math.floor(endSec * sr));
+        const len = Math.max(1, endFrame - startFrame);
+        const out = ac.createBuffer(buffer.numberOfChannels, len, sr);
+        for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+          out.copyToChannel(buffer.getChannelData(ch).subarray(startFrame, endFrame), ch);
+        }
+        return out;
+      }
+
+      function spliceBuffer(buffer, startSec, endSec, insertBuf = null) {
+        const ac = ensureAudioCtx();
+        const sr = buffer.sampleRate;
+        const channels = buffer.numberOfChannels;
+        const startFrame = Math.max(0, Math.min(buffer.length, Math.floor(startSec * sr)));
+        const endFrame = Math.max(startFrame, Math.min(buffer.length, Math.floor(endSec * sr)));
+        const insertLen = insertBuf ? insertBuf.length : 0;
+        const newLen = Math.max(1, startFrame + insertLen + (buffer.length - endFrame));
+
+        const out = ac.createBuffer(channels, newLen, sr);
+        for (let ch = 0; ch < channels; ch++) {
+          const outData = out.getChannelData(ch);
+          const srcData = buffer.getChannelData(ch);
+          if (startFrame > 0) outData.set(srcData.subarray(0, startFrame), 0);
+          if (insertBuf && insertLen > 0) {
+            const insCh = ch < insertBuf.numberOfChannels ? ch : 0;
+            outData.set(insertBuf.getChannelData(insCh), startFrame);
+          }
+          if (endFrame < buffer.length) outData.set(srcData.subarray(endFrame), startFrame + insertLen);
+
+          // Smooth splice seams to prevent pops/clicks at cut & paste boundaries
+          const fadeFrames = Math.min(Math.floor(sr * 0.004), Math.floor(newLen / 4));
+          const seams = [startFrame, startFrame + insertLen];
+          seams.forEach((seam) => {
+            if (seam > 0 && seam < newLen) {
+              for (let k = 0; k < fadeFrames; k++) {
+                const t = k / fadeFrames;
+                if (seam - fadeFrames + k >= 0) outData[seam - fadeFrames + k] *= Math.cos(t * Math.PI * 0.5);
+                if (seam + k < newLen) outData[seam + k] *= Math.sin(t * Math.PI * 0.5);
+              }
+            }
+          });
+        }
+        return out;
+      }
+
+      // --- UI Sync ---
+      function updateUI() {
+        const tab = getActiveTab();
+        const hasAudio = !!(tab && tab.buffer);
+        const hasSel = hasSelection(tab);
+
+        els.emptyState.classList.toggle('hidden', hasAudio);
+        els.canvasWrapper.classList.toggle('hidden', !hasAudio);
+
+        els.btnExport.disabled = !hasAudio;
+        els.btnPlay.disabled = !hasAudio;
+        els.btnStop.disabled = !hasAudio;
+        els.btnZoomIn.disabled = !hasAudio;
+        els.btnZoomOut.disabled = !hasAudio;
+        els.btnFit.disabled = !hasAudio;
+
+        els.btnCopy.disabled = !hasSel;
+        els.btnCut.disabled = !hasSel;
+        els.btnTrim.disabled = !hasSel;
+        els.btnDelete.disabled = !hasSel;
+        els.btnPlaySelection.disabled = !hasSel;
+        els.btnClearSel.disabled = !hasSel;
+
+        els.btnPaste.disabled = !(hasAudio && clipboardBuffer);
+        els.btnPasteNew.disabled = !clipboardBuffer;
+        els.btnFadeIn.disabled = !hasAudio;
+        els.btnFadeOut.disabled = !hasAudio;
+        els.btnNormalize.disabled = !hasAudio;
+        els.btnReverse.disabled = !hasAudio;
+        els.btnDeClick.disabled = !hasAudio;
+
+        const toggleChip = (btn, active, activeClasses) => {
+          if (!btn) return;
+          btn.className = `px-2.5 py-1 rounded-full border transition ${
+            active
+              ? activeClasses
+              : 'bg-studio-bg border-studio-border text-slate-400 hover:text-slate-200'
+          }`;
+        };
+        toggleChip(els.btnQualityHPF, qualityHPF, 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200 font-medium');
+        toggleChip(els.btnQualityVoice, qualityVoiceEQ, 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 font-medium');
+        toggleChip(els.btnQualityComp, qualityCompressor, 'bg-amber-500/15 border-amber-500/50 text-amber-200 font-medium');
+
+        els.btnUndo.disabled = !(tab && tab.undoStack.length > 0);
+        els.btnRedo.disabled = !(tab && tab.redoStack.length > 0);
+        if (els.zoomLabel) {
+          els.zoomLabel.textContent = `${(tab ? tab.zoom : 1).toFixed(1)}×`;
+        }
+
+        const ph = tab ? tab.playhead : 0;
+        const dur = hasAudio ? tab.buffer.duration : 0;
+        els.readoutPlayhead.textContent = formatTime(ph);
+        els.readoutDuration.textContent = formatTime(dur);
+        els.transportCurrent.textContent = formatTime(ph);
+        els.transportTotal.textContent = formatTime(dur);
+
+        const sel = getNormalizedSelection(tab);
+        if (sel) {
+          els.readoutSelection.textContent = `${sel[0].toFixed(2)}–${sel[1].toFixed(2)}s`;
+          els.readoutSelLength.textContent = `${(sel[1] - sel[0]).toFixed(2)}s`;
+        } else {
+          els.readoutSelection.textContent = '—';
+          els.readoutSelLength.textContent = '0.00s';
+        }
+
+        els.livePlayDot.className = isPlaying
+          ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse'
+          : 'w-2 h-2 rounded-full bg-slate-600 transition-colors';
+        if (!isPlaying && els.vuBarFill) els.vuBarFill.style.width = '0%';
+
+        els.iconPlay.classList.toggle('hidden', isPlaying);
+        els.iconPause.classList.toggle('hidden', !isPlaying);
+
+        els.btnLoop.classList.toggle('bg-cyan-500/20', isLooping);
+        els.btnLoop.classList.toggle('border-cyan-500/50', isLooping);
+        els.btnLoop.classList.toggle('text-cyan-300', isLooping);
+
+        if (hasAudio) {
+          els.trackName.textContent = tab.name;
+          els.trackMeta.textContent = `${tab.buffer.sampleRate} Hz · ${tab.buffer.numberOfChannels === 1 ? 'Mono' : 'Stereo'}`;
+        } else {
+          els.trackName.textContent = 'No audio loaded';
+          els.trackMeta.textContent = '';
+        }
+      }
+
+      function updatePanSlider() {
+        const tab = getActiveTab();
+        if (!els.zoomScrollBar || !els.panSlider) return;
+        const maxScroll = Math.max(0, els.waveformScroll.scrollWidth - els.waveformScroll.clientWidth);
+        const showBar = !!(tab && tab.buffer) && (tab.zoom > 1.01 || maxScroll > 2);
+        els.zoomScrollBar.classList.toggle('hidden', !showBar);
+        if (!showBar) return;
+        const pct = maxScroll > 0 ? (els.waveformScroll.scrollLeft / maxScroll) * 100 : 0;
+        els.panSlider.value = String(Math.max(0, Math.min(100, pct)));
+        if (els.panPercent) els.panPercent.textContent = `${Math.round(pct)}%`;
+      }
+
+      // --- High-DPI Canvas Rendering ---
+      function drawWaveform() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer || !ctx) return;
+        const buffer = tab.buffer;
+
+        const containerWidth = els.waveformScroll.clientWidth || 800;
+        const height = els.canvasWrapper.clientHeight || 340;
+        const width = Math.max(containerWidth, Math.floor(containerWidth * tab.zoom));
+        const dpr = window.devicePixelRatio || 1;
+
+        els.canvasWrapper.style.width = `${width}px`;
+        els.canvas.width = width * dpr;
+        els.canvas.height = height * dpr;
+        els.canvas.style.width = `${width}px`;
+        els.canvas.style.height = `${height}px`;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const rulerHeight = 28;
+        const waveTop = rulerHeight;
+        const waveHeight = height - rulerHeight;
+        const midY = waveTop + waveHeight / 2;
+
+        ctx.fillStyle = '#080b10';
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.fillStyle = '#0f1520';
+        ctx.fillRect(0, 0, width, rulerHeight);
+        ctx.strokeStyle = '#263143';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, rulerHeight + 0.5);
+        ctx.lineTo(width, rulerHeight + 0.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(0, midY);
+        ctx.lineTo(width, midY);
+        ctx.stroke();
+
+        const duration = buffer.duration;
+        const pixelsPerSec = width / duration;
+        const tickIntervals = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60];
+        const step = tickIntervals.find((t) => t * pixelsPerSec >= 75) || 60;
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textBaseline = 'middle';
+        for (let t = 0; t <= duration; t += step) {
+          const x = t * pixelsPerSec;
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+          ctx.beginPath();
+          ctx.moveTo(x, rulerHeight - 9);
+          ctx.lineTo(x, rulerHeight);
+          ctx.stroke();
+          if (x < width - 36) ctx.fillText(formatTime(t), x + 4, rulerHeight / 2);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+          ctx.beginPath();
+          ctx.moveTo(x, rulerHeight);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+        }
+
+        const dataL = buffer.getChannelData(0);
+        const dataR = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+        const samplesPerPixel = Math.max(1, Math.floor(dataL.length / width));
+        const maxAmp = waveHeight * 0.44;
+
+        const grad = ctx.createLinearGradient(0, waveTop, 0, height);
+        grad.addColorStop(0, '#06b6d4');
+        grad.addColorStop(0.5, '#10b981');
+        grad.addColorStop(1, '#06b6d4');
+        ctx.fillStyle = grad;
+
+        for (let x = 0; x < width; x++) {
+          const start = x * samplesPerPixel;
+          let min = 1.0;
+          let max = -1.0;
+          for (let i = 0; i < samplesPerPixel && start + i < dataL.length; i++) {
+            const s = dataR ? (dataL[start + i] + dataR[start + i]) * 0.5 : dataL[start + i];
+            if (s < min) min = s;
+            if (s > max) max = s;
+          }
+          const yTop = midY - max * maxAmp;
+          const yBot = midY - min * maxAmp;
+          ctx.fillRect(x, yTop, 1, Math.max(1.5, yBot - yTop));
+        }
+
+        const playedX = Math.max(0, Math.min(width, tab.playhead * pixelsPerSec));
+        if (playedX > 0) {
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
+          ctx.fillRect(0, waveTop, playedX, waveHeight);
+        }
+
+        const sel = getNormalizedSelection(tab);
+        if (sel) {
+          const sx = sel[0] * pixelsPerSec;
+          const ex = sel[1] * pixelsPerSec;
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+          ctx.fillRect(sx, waveTop, ex - sx, waveHeight);
+
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, height);
+          ctx.moveTo(ex, 0);
+          ctx.lineTo(ex, height);
+          ctx.stroke();
+
+          ctx.fillStyle = '#f59e0b';
+          ctx.fillRect(sx - 5, 0, 10, 9);
+          ctx.fillRect(ex - 5, 0, 10, 9);
+        }
+
+        const px = Math.max(0, Math.min(width, tab.playhead * pixelsPerSec));
+        ctx.save();
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
+        ctx.shadowBlur = isPlaying ? 8 : 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, height);
+        ctx.stroke();
+
+        ctx.fillStyle = '#22d3ee';
+        ctx.beginPath();
+        ctx.moveTo(px - 7, 0);
+        ctx.lineTo(px + 7, 0);
+        ctx.lineTo(px, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // --- Audio Loading ---
+      async function loadAudioFile(file) {
+        if (!file) return;
+        const lowerName = (file.name || '').toLowerCase();
+        const isWma = lowerName.endsWith('.wma') || file.type === 'audio/x-ms-wma' || file.type === 'audio/wma';
+        try {
+          const ac = ensureAudioCtx();
+          const arrayBuffer = await file.arrayBuffer();
+          const decoded = await ac.decodeAudioData(arrayBuffer);
+          createTab(file.name, decoded);
+          showToast(`Opened "${file.name}" (${decoded.duration.toFixed(2)}s)`, 'success');
+        } catch (err) {
+          console.error(err);
+          showCodecErrorModal(file.name, isWma);
+          showToast(
+            isWma
+              ? 'Browser lacks built-in WMA codec support — convert to WAV/M4A/MP3 first.'
+              : 'Could not decode audio file. See conversion options.',
+            'error'
+          );
+        }
+      }
+
+      function generateDemoTrack() {
+        const ac = ensureAudioCtx();
+        const sr = ac.sampleRate;
+        const duration = 8;
+        const len = sr * duration;
+        const buf = ac.createBuffer(2, len, sr);
+        const L = buf.getChannelData(0);
+        const R = buf.getChannelData(1);
+
+        const chords = [
+          [261.63, 329.63, 392.00, 493.88],
+          [220.00, 261.63, 329.63, 392.00],
+          [174.61, 220.00, 261.63, 329.63],
+          [196.00, 246.94, 293.66, 392.00],
+        ];
+
+        for (let i = 0; i < len; i++) {
+          const t = i / sr;
+          const chordIdx = Math.floor(t / 2) % chords.length;
+          const localT = t % 2;
+          const chord = chords[chordIdx];
+
+          let sample = 0;
+          chord.forEach((freq, nIdx) => {
+            const noteStart = nIdx * 0.14;
+            if (localT >= noteStart) {
+              const nt = localT - noteStart;
+              const env = Math.exp(-nt * 2.2) * (1 - Math.exp(-nt * 60));
+              sample += Math.sin(2 * Math.PI * freq * t) * 0.18 * env;
+              sample += Math.sin(2 * Math.PI * freq * 2 * t) * 0.05 * env;
+            }
+          });
+
+          const beatT = t % 0.5;
+          const kickEnv = Math.exp(-beatT * 28);
+          const kick = Math.sin(2 * Math.PI * (55 + 75 * Math.exp(-beatT * 30)) * beatT) * 0.22 * kickEnv;
+          const out = Math.max(-0.95, Math.min(0.95, sample + kick));
+          L[i] = out * (0.9 + 0.1 * Math.sin(t * 2));
+          R[i] = out * (0.9 + 0.1 * Math.cos(t * 2));
+        }
+
+        createTab('Demo_Synth_Loop.wav', buf, [1.5, 4.5]);
+        showToast('Loaded demo track in a new tab!', 'success');
+      }
+
+      // --- Recording ---
+      async function toggleRecording() {
+        if (isRecording) {
+          mediaRecorder.stop();
+          return;
+        }
+        try {
+          stopPlayback();
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          recordingChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) recordingChunks.push(e.data);
+          };
+
+          mediaRecorder.onstop = async () => {
+            isRecording = false;
+            clearInterval(recordTimer);
+            els.btnRecord.classList.remove('bg-red-500/20', 'border-red-500/50', 'text-red-300');
+            els.recordDot.classList.remove('recording-active');
+            els.recordText.textContent = 'Record';
+            stream.getTracks().forEach((t) => t.stop());
+
+            const blob = new Blob(recordingChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            const file = new File([blob], `Recording_${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.webm`, { type: blob.type });
+            await loadAudioFile(file);
+          };
+
+          mediaRecorder.start();
+          isRecording = true;
+          recordSeconds = 0;
+          els.btnRecord.classList.add('bg-red-500/20', 'border-red-500/50', 'text-red-300');
+          els.recordDot.classList.add('recording-active');
+          els.recordText.textContent = '00:00';
+          recordTimer = setInterval(() => {
+            recordSeconds += 1;
+            const m = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
+            const s = String(recordSeconds % 60).padStart(2, '0');
+            els.recordText.textContent = `${m}:${s}`;
+          }, 1000);
+        } catch (err) {
+          console.error(err);
+          showToast('Microphone access denied or unavailable.', 'error');
+        }
+      }
+
+      // --- Playback ---
+      function stopPlayback() {
+        if (sourceNode) {
+          try {
+            sourceNode.onended = null;
+            sourceNode.stop();
+          } catch (_) {}
+          sourceNode.disconnect();
+          sourceNode = null;
+        }
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        isPlaying = false;
+        if (els.vuBarFill) els.vuBarFill.style.width = '0%';
+        updateUI();
+      }
+
+      function playTestTone() {
+        try {
+          const ac = ensureAudioCtx();
+          if (ac.state === 'suspended') ac.resume().catch(() => {});
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, ac.currentTime);
+          gain.gain.setValueAtTime(0.001, ac.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.35, ac.currentTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.45);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start();
+          osc.stop(ac.currentTime + 0.5);
+          showToast('Playing test tone! On iPhone, flip off the Ring/Silent switch if muted.', 'info');
+        } catch (err) {
+          console.error(err);
+          showToast('Audio output blocked by browser.', 'error');
+        }
+      }
+
+      function startPlayback(startAt = null, stopAt = null) {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        stopPlayback();
+        const ac = ensureAudioCtx();
+        if (ac.state === 'suspended') ac.resume().catch(() => {});
+
+        const currentVol = isMuted ? 0 : parseFloat(els.volumeSlider.value);
+        if (currentVol === 0) {
+          showToast('Volume is muted — raise the volume slider or unmute to hear audio.', 'warn');
+        }
+
+        const safeStart = Math.max(0, Math.min(tab.buffer.duration - 0.01, startAt !== null ? startAt : tab.playhead));
+        const endPos = stopAt !== null ? Math.min(tab.buffer.duration, stopAt) : tab.buffer.duration;
+
+        sourceNode = ac.createBufferSource();
+        sourceNode.buffer = tab.buffer;
+        sourceNode.playbackRate.value = playbackRate;
+
+        if (isLooping) {
+          sourceNode.loop = true;
+          sourceNode.loopStart = stopAt !== null ? safeStart : 0;
+          sourceNode.loopEnd = endPos;
+        }
+
+        gainNode = ac.createGain();
+        gainNode.gain.value = currentVol;
+
+        // Quality DSP chain: Source -> HPF -> Voice EQ -> Compressor -> Gain -> Analyser -> Output
+        hpfNode = ac.createBiquadFilter();
+        hpfNode.type = 'highpass';
+        hpfNode.frequency.value = qualityHPF ? 80 : 10;
+        hpfNode.Q.value = 0.707;
+
+        voiceEqNode = ac.createBiquadFilter();
+        voiceEqNode.type = 'peaking';
+        voiceEqNode.frequency.value = 2800;
+        voiceEqNode.Q.value = 1.2;
+        voiceEqNode.gain.value = qualityVoiceEQ ? 3.5 : 0;
+
+        compressorNode = ac.createDynamicsCompressor();
+        compressorNode.threshold.value = qualityCompressor ? -18 : 0;
+        compressorNode.knee.value = qualityCompressor ? 18 : 0;
+        compressorNode.ratio.value = qualityCompressor ? 3.5 : 1;
+        compressorNode.attack.value = 0.006;
+        compressorNode.release.value = 0.18;
+
+        analyserNode = ac.createAnalyser();
+        analyserNode.fftSize = 256;
+        analyserNode.smoothingTimeConstant = 0.75;
+        vuDataArray = new Uint8Array(analyserNode.frequencyBinCount);
+
+        sourceNode.connect(hpfNode);
+        hpfNode.connect(voiceEqNode);
+        voiceEqNode.connect(compressorNode);
+        compressorNode.connect(gainNode);
+        gainNode.connect(analyserNode);
+        analyserNode.connect(ac.destination);
+
+        playbackStartedAt = ac.currentTime;
+        playbackOffset = safeStart;
+        playbackStopAt = endPos;
+        isPlaying = true;
+
+        sourceNode.onended = () => {
+          if (isPlaying && !isLooping) {
+            isPlaying = false;
+            tab.playhead = stopAt !== null ? safeStart : 0;
+            if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+            if (els.vuBarFill) els.vuBarFill.style.width = '0%';
+            updateUI();
+            drawWaveform();
+          }
+        };
+
+        if (isLooping) {
+          sourceNode.start(0, safeStart);
+        } else {
+          const dur = Math.max(0.01, endPos - safeStart);
+          sourceNode.start(0, safeStart, dur);
+        }
+
+        updateUI();
+        tickPlayhead();
+      }
+
+      function tickPlayhead() {
+        const tab = getActiveTab();
+        if (!isPlaying || !audioCtx || !tab) return;
+
+        const elapsed = (audioCtx.currentTime - playbackStartedAt) * playbackRate;
+        const loopStart = sourceNode && sourceNode.loop ? sourceNode.loopStart : 0;
+        const loopLen = Math.max(0.01, playbackStopAt - loopStart);
+
+        if (isLooping) {
+          const pos = playbackOffset + elapsed;
+          tab.playhead = pos >= playbackStopAt
+            ? loopStart + ((pos - loopStart) % loopLen)
+            : pos;
+        } else {
+          tab.playhead = Math.min(playbackStopAt, playbackOffset + elapsed);
+        }
+
+        const formatted = formatTime(tab.playhead);
+        els.readoutPlayhead.textContent = formatted;
+        els.transportCurrent.textContent = formatted;
+
+        if (analyserNode && vuDataArray && els.vuBarFill) {
+          analyserNode.getByteTimeDomainData(vuDataArray);
+          let sumSq = 0;
+          for (let i = 0; i < vuDataArray.length; i++) {
+            const norm = (vuDataArray[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / vuDataArray.length);
+          els.vuBarFill.style.width = `${Math.min(100, Math.round(rms * 240))}%`;
+        }
+
+        drawWaveform();
+        if (isPlaying) rafId = requestAnimationFrame(tickPlayhead);
+      }
+
+      // --- Editing Operations ---
+      function opCopy() {
+        const tab = getActiveTab();
+        const sel = getNormalizedSelection(tab);
+        if (!sel) return;
+        clipboardBuffer = sliceBuffer(tab.buffer, sel[0], sel[1]);
+        updateUI();
+        showToast(`Copied ${(sel[1] - sel[0]).toFixed(2)}s to clipboard`, 'success');
+      }
+
+      function opCut() {
+        const tab = getActiveTab();
+        const sel = getNormalizedSelection(tab);
+        if (!sel) return;
+        stopPlayback();
+        pushHistory(tab);
+        clipboardBuffer = sliceBuffer(tab.buffer, sel[0], sel[1]);
+        tab.buffer = spliceBuffer(tab.buffer, sel[0], sel[1], null);
+        tab.playhead = Math.min(sel[0], tab.buffer.duration);
+        tab.selStart = null;
+        tab.selEnd = null;
+        updateUI();
+        drawWaveform();
+        showToast(`Cut ${(sel[1] - sel[0]).toFixed(2)}s to clipboard`, 'warn');
+      }
+
+      function opPaste() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer || !clipboardBuffer) return;
+        stopPlayback();
+        pushHistory(tab);
+        const sel = getNormalizedSelection(tab);
+        if (sel) {
+          tab.buffer = spliceBuffer(tab.buffer, sel[0], sel[1], clipboardBuffer);
+          tab.playhead = sel[0];
+          tab.selStart = sel[0];
+          tab.selEnd = sel[0] + clipboardBuffer.duration;
+        } else {
+          const pos = Math.max(0, Math.min(tab.buffer.duration, tab.playhead));
+          tab.buffer = spliceBuffer(tab.buffer, pos, pos, clipboardBuffer);
+          tab.selStart = pos;
+          tab.selEnd = pos + clipboardBuffer.duration;
+        }
+        updateUI();
+        drawWaveform();
+        showToast(`Pasted ${clipboardBuffer.duration.toFixed(2)}s`, 'success');
+      }
+
+      function opPasteNew() {
+        if (!clipboardBuffer) return;
+        const clipName = `Clip_${tabs.length + 1}_${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.wav`;
+        createTab(clipName, cloneBuffer(clipboardBuffer));
+        showToast(`Opened clip in new tab "${clipName}"`, 'success');
+      }
+
+      function opTrim() {
+        const tab = getActiveTab();
+        const sel = getNormalizedSelection(tab);
+        if (!sel) return;
+        stopPlayback();
+        pushHistory(tab);
+        tab.buffer = sliceBuffer(tab.buffer, sel[0], sel[1]);
+        tab.playhead = 0;
+        tab.selStart = null;
+        tab.selEnd = null;
+        tab.zoom = 1;
+        els.waveformScroll.scrollLeft = 0;
+        updateUI();
+        drawWaveform();
+        showToast(`Trimmed audio to ${tab.buffer.duration.toFixed(2)}s`, 'success');
+      }
+
+      function opDelete() {
+        const tab = getActiveTab();
+        const sel = getNormalizedSelection(tab);
+        if (!sel) return;
+        stopPlayback();
+        pushHistory(tab);
+        tab.buffer = spliceBuffer(tab.buffer, sel[0], sel[1], null);
+        tab.playhead = Math.min(sel[0], tab.buffer.duration);
+        tab.selStart = null;
+        tab.selEnd = null;
+        updateUI();
+        drawWaveform();
+        showToast(`Deleted ${(sel[1] - sel[0]).toFixed(2)}s`, 'warn');
+      }
+
+      function opFade(direction = 'in') {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        stopPlayback();
+        pushHistory(tab);
+        const sel = getNormalizedSelection(tab);
+        const sr = tab.buffer.sampleRate;
+        const startFrame = sel ? Math.floor(sel[0] * sr) : 0;
+        const endFrame = sel ? Math.floor(sel[1] * sr) : tab.buffer.length;
+        const len = Math.max(1, endFrame - startFrame);
+
+        for (let ch = 0; ch < tab.buffer.numberOfChannels; ch++) {
+          const data = tab.buffer.getChannelData(ch);
+          for (let i = 0; i < len && startFrame + i < data.length; i++) {
+            const factor = direction === 'in' ? i / len : 1 - i / len;
+            data[startFrame + i] *= factor;
+          }
+        }
+        drawWaveform();
+        showToast(`Applied Fade ${direction === 'in' ? 'In' : 'Out'}`, 'info');
+      }
+
+      function opNormalize() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        stopPlayback();
+        pushHistory(tab);
+        const sel = getNormalizedSelection(tab);
+        const sr = tab.buffer.sampleRate;
+        const startFrame = sel ? Math.floor(sel[0] * sr) : 0;
+        const endFrame = sel ? Math.floor(sel[1] * sr) : tab.buffer.length;
+
+        let peak = 0;
+        for (let ch = 0; ch < tab.buffer.numberOfChannels; ch++) {
+          const data = tab.buffer.getChannelData(ch);
+          for (let i = startFrame; i < endFrame && i < data.length; i++) {
+            const abs = Math.abs(data[i]);
+            if (abs > peak) peak = abs;
+          }
+        }
+
+        if (peak < 0.0001) {
+          showToast('Selection is silent — nothing to normalize.', 'warn');
+          return;
+        }
+
+        const targetPeak = 0.944; // -0.5 dB
+        const gain = targetPeak / peak;
+        for (let ch = 0; ch < tab.buffer.numberOfChannels; ch++) {
+          const data = tab.buffer.getChannelData(ch);
+          for (let i = startFrame; i < endFrame && i < data.length; i++) {
+            data[i] = Math.max(-1, Math.min(1, data[i] * gain));
+          }
+        }
+        drawWaveform();
+        showToast('Normalized peak volume to -0.5 dB', 'success');
+      }
+
+      function opReverse() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        stopPlayback();
+        pushHistory(tab);
+        const sel = getNormalizedSelection(tab);
+        const sr = tab.buffer.sampleRate;
+        const startFrame = sel ? Math.floor(sel[0] * sr) : 0;
+        const endFrame = sel ? Math.min(tab.buffer.length, Math.floor(sel[1] * sr)) : tab.buffer.length;
+
+        for (let ch = 0; ch < tab.buffer.numberOfChannels; ch++) {
+          const data = tab.buffer.getChannelData(ch);
+          let l = startFrame;
+          let r = endFrame - 1;
+          while (l < r) {
+            const tmp = data[l];
+            data[l] = data[r];
+            data[r] = tmp;
+            l++;
+            r--;
+          }
+        }
+        drawWaveform();
+        showToast(sel ? 'Reversed selected region' : 'Reversed entire track', 'info');
+      }
+
+      function opDeClick() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        stopPlayback();
+        pushHistory(tab);
+        const sel = getNormalizedSelection(tab);
+        const sr = tab.buffer.sampleRate;
+        const fadeLen = Math.min(Math.floor(sr * 0.015), Math.floor(tab.buffer.length / 4));
+        const targets = sel
+          ? [Math.floor(sel[0] * sr), Math.min(tab.buffer.length, Math.floor(sel[1] * sr))]
+          : [0, tab.buffer.length];
+
+        for (let ch = 0; ch < tab.buffer.numberOfChannels; ch++) {
+          const data = tab.buffer.getChannelData(ch);
+          const sIdx = targets[0];
+          const eIdx = targets[1];
+          for (let i = 0; i < fadeLen; i++) {
+            const curve = 0.5 * (1 - Math.cos((Math.PI * i) / fadeLen));
+            if (sIdx + i < data.length) data[sIdx + i] *= curve;
+            if (eIdx - 1 - i >= 0) data[eIdx - 1 - i] *= curve;
+          }
+        }
+        drawWaveform();
+        showToast('Applied 15ms click-free edge smoothing', 'success');
+      }
+
+      function opUndo() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer || tab.undoStack.length === 0) return;
+        stopPlayback();
+        tab.redoStack.push(cloneBuffer(tab.buffer));
+        tab.buffer = tab.undoStack.pop();
+        tab.playhead = Math.min(tab.playhead, tab.buffer.duration);
+        tab.selStart = null;
+        tab.selEnd = null;
+        updateUI();
+        drawWaveform();
+        showToast('Undid last edit', 'info');
+      }
+
+      function opRedo() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer || tab.redoStack.length === 0) return;
+        stopPlayback();
+        tab.undoStack.push(cloneBuffer(tab.buffer));
+        tab.buffer = tab.redoStack.pop();
+        tab.playhead = Math.min(tab.playhead, tab.buffer.duration);
+        tab.selStart = null;
+        tab.selEnd = null;
+        updateUI();
+        drawWaveform();
+        showToast('Redid edit', 'info');
+      }
+
+      // --- Export 16-bit or 24-bit PCM WAV (with Quality DSP baked in) ---
+      async function renderQualityBuffer(buffer) {
+        const needsDsp = qualityHPF || qualityVoiceEQ || qualityCompressor;
+        if (!needsDsp) return buffer;
+        try {
+          const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          const off = new OfflineCtx(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+          const src = off.createBufferSource();
+          src.buffer = buffer;
+
+          const hpf = off.createBiquadFilter();
+          hpf.type = 'highpass';
+          hpf.frequency.value = qualityHPF ? 80 : 10;
+          hpf.Q.value = 0.707;
+
+          const eq = off.createBiquadFilter();
+          eq.type = 'peaking';
+          eq.frequency.value = 2800;
+          eq.Q.value = 1.2;
+          eq.gain.value = qualityVoiceEQ ? 3.5 : 0;
+
+          const comp = off.createDynamicsCompressor();
+          comp.threshold.value = qualityCompressor ? -18 : 0;
+          comp.knee.value = qualityCompressor ? 18 : 0;
+          comp.ratio.value = qualityCompressor ? 3.5 : 1;
+          comp.attack.value = 0.006;
+          comp.release.value = 0.18;
+
+          src.connect(hpf);
+          hpf.connect(eq);
+          eq.connect(comp);
+          comp.connect(off.destination);
+          src.start(0);
+          return await off.startRendering();
+        } catch (_) {
+          return buffer;
+        }
+      }
+
+      function createWAVBlob(buffer, bitDepth = 24) {
+        const numCh = buffer.numberOfChannels;
+        const sr = buffer.sampleRate;
+        const numFrames = buffer.length;
+        const bytesPerSample = bitDepth === 24 ? 3 : 2;
+        const blockAlign = numCh * bytesPerSample;
+        const byteRate = sr * blockAlign;
+        const dataSize = numFrames * blockAlign;
+        const out = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(out);
+        const writeStr = (off, str) => {
+          for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+        };
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + dataSize, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, numCh, true);
+        view.setUint32(24, sr, true);
+        view.setUint32(28, byteRate, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitDepth, true);
+        writeStr(36, 'data');
+        view.setUint32(40, dataSize, true);
+        let offset = 44;
+        const channels = [];
+        for (let ch = 0; ch < numCh; ch++) channels.push(buffer.getChannelData(ch));
+        for (let i = 0; i < numFrames; i++) {
+          for (let ch = 0; ch < numCh; ch++) {
+            const s = Math.max(-1, Math.min(1, channels[ch][i]));
+            if (bitDepth === 24) {
+              const v = s < 0 ? Math.round(s * 0x800000) : Math.round(s * 0x7FFFFF);
+              view.setUint8(offset, v & 0xFF);
+              view.setUint8(offset + 1, (v >> 8) & 0xFF);
+              view.setUint8(offset + 2, (v >> 16) & 0xFF);
+              offset += 3;
+            } else {
+              view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+              offset += 2;
+            }
+          }
+        }
+        return new Blob([out], { type: 'audio/wav' });
+      }
+
+      async function exportWAV() {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        const bitDepth = parseInt(els.exportBitDepth ? els.exportBitDepth.value : '24', 10) || 24;
+        const processed = await renderQualityBuffer(tab.buffer);
+        const blob = createWAVBlob(processed, bitDepth);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const baseName = (tab.name || 'edited_audio').replace(/\.[^/.]+$/, '');
+        a.href = url;
+        a.download = `${baseName}_waveforge_${bitDepth}bit.wav`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Exported "${a.download}"`, 'success');
+      }
+
+      // --- Canvas Interaction (Selection + Edge Resizing) ---
+      function getCanvasMetrics(clientX) {
+        const tab = getActiveTab();
+        const rect = els.canvas.getBoundingClientRect();
+        const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+        return { x, width: rect.width, time: (x / rect.width) * tab.buffer.duration };
+      }
+
+      els.canvas.addEventListener('pointerdown', (e) => {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        const { x, width, time } = getCanvasMetrics(e.clientX);
+        isDragging = true;
+
+        const sel = getNormalizedSelection(tab);
+        if (sel) {
+          const sx = (sel[0] / tab.buffer.duration) * width;
+          const ex = (sel[1] / tab.buffer.duration) * width;
+          if (Math.abs(x - sx) <= EDGE_GRAB_PX) {
+            dragMode = 'start';
+            dragAnchor = sel[1];
+          } else if (Math.abs(x - ex) <= EDGE_GRAB_PX) {
+            dragMode = 'end';
+            dragAnchor = sel[0];
+          } else {
+            dragMode = 'new';
+            dragAnchor = time;
+            tab.playhead = time;
+            tab.selStart = time;
+            tab.selEnd = time;
+          }
+        } else {
+          dragMode = 'new';
+          dragAnchor = time;
+          tab.playhead = time;
+          tab.selStart = time;
+          tab.selEnd = time;
+        }
+
+        els.canvas.setPointerCapture(e.pointerId);
+        updateUI();
+        drawWaveform();
+      });
+
+      els.canvas.addEventListener('pointermove', (e) => {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        const { x, width, time } = getCanvasMetrics(e.clientX);
+
+        if (!isDragging) {
+          const sel = getNormalizedSelection(tab);
+          if (sel) {
+            const sx = (sel[0] / tab.buffer.duration) * width;
+            const ex = (sel[1] / tab.buffer.duration) * width;
+            els.canvas.style.cursor = (Math.abs(x - sx) <= EDGE_GRAB_PX || Math.abs(x - ex) <= EDGE_GRAB_PX)
+              ? 'ew-resize'
+              : 'crosshair';
+          } else {
+            els.canvas.style.cursor = 'crosshair';
+          }
+          return;
+        }
+
+        tab.selStart = dragAnchor;
+        tab.selEnd = time;
+        updateUI();
+        drawWaveform();
+      });
+
+      els.canvas.addEventListener('pointerup', (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        const tab = getActiveTab();
+        try { els.canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (tab && tab.selStart !== null && tab.selEnd !== null) {
+          if (Math.abs(tab.selEnd - tab.selStart) < 0.01) {
+            tab.selStart = null;
+            tab.selEnd = null;
+          } else {
+            tab.playhead = Math.min(tab.selStart, tab.selEnd);
+          }
+        }
+        updateUI();
+        drawWaveform();
+      });
+
+      // --- Event Listeners ---
+      els.btnUpload.addEventListener('click', () => els.fileInput.click());
+      els.btnNewTabUpload.addEventListener('click', () => els.fileInput.click());
+      els.fileInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) loadAudioFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      els.btnCloseCodecModal.addEventListener('click', hideCodecErrorModal);
+      els.btnCodecModalDismiss.addEventListener('click', hideCodecErrorModal);
+      els.btnCodecModalTryAnother.addEventListener('click', () => {
+        hideCodecErrorModal();
+        els.fileInput.click();
+      });
+      els.codecModal.addEventListener('click', (e) => {
+        if (e.target === els.codecModal) hideCodecErrorModal();
+      });
+
+      if (els.btnInstallApp) {
+        els.btnInstallApp.addEventListener('click', async () => {
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            if (choice && choice.outcome === 'accepted') {
+              showToast('Installing WaveForge Studio...', 'success');
+              return;
+            }
+          }
+          if (els.installModal) els.installModal.classList.remove('hidden');
+        });
+      }
+      if (els.btnCloseInstallModal) {
+        els.btnCloseInstallModal.addEventListener('click', () => els.installModal.classList.add('hidden'));
+      }
+      if (els.btnDismissInstallModal) {
+        els.btnDismissInstallModal.addEventListener('click', () => els.installModal.classList.add('hidden'));
+      }
+      if (els.installModal) {
+        els.installModal.addEventListener('click', (e) => {
+          if (e.target === els.installModal) els.installModal.classList.add('hidden');
+        });
+      }
+
+      els.btnRecord.addEventListener('click', toggleRecording);
+      els.btnDemo.addEventListener('click', generateDemoTrack);
+      els.btnTestTone.addEventListener('click', playTestTone);
+      els.btnExport.addEventListener('click', exportWAV);
+
+      els.btnCopy.addEventListener('click', opCopy);
+      els.btnCut.addEventListener('click', opCut);
+      els.btnPaste.addEventListener('click', opPaste);
+      els.btnPasteNew.addEventListener('click', opPasteNew);
+      els.btnTrim.addEventListener('click', opTrim);
+      els.btnDelete.addEventListener('click', opDelete);
+      els.btnFadeIn.addEventListener('click', () => opFade('in'));
+      els.btnFadeOut.addEventListener('click', () => opFade('out'));
+      els.btnNormalize.addEventListener('click', opNormalize);
+      els.btnReverse.addEventListener('click', opReverse);
+      els.btnDeClick.addEventListener('click', opDeClick);
+      els.btnUndo.addEventListener('click', opUndo);
+      els.btnRedo.addEventListener('click', opRedo);
+
+      const syncQualityChain = () => {
+        if (!audioCtx || !hpfNode || !voiceEqNode || !compressorNode) return;
+        const now = audioCtx.currentTime;
+        hpfNode.frequency.setTargetAtTime(qualityHPF ? 80 : 10, now, 0.02);
+        voiceEqNode.gain.setTargetAtTime(qualityVoiceEQ ? 3.5 : 0, now, 0.02);
+        compressorNode.threshold.setTargetAtTime(qualityCompressor ? -18 : 0, now, 0.02);
+        compressorNode.knee.setTargetAtTime(qualityCompressor ? 18 : 0, now, 0.02);
+        compressorNode.ratio.setTargetAtTime(qualityCompressor ? 3.5 : 1, now, 0.02);
+      };
+
+      els.btnQualityHPF.addEventListener('click', () => {
+        qualityHPF = !qualityHPF;
+        syncQualityChain();
+        updateUI();
+        showToast(qualityHPF ? 'HPF 80Hz enabled' : 'HPF bypassed', 'info');
+      });
+      els.btnQualityVoice.addEventListener('click', () => {
+        qualityVoiceEQ = !qualityVoiceEQ;
+        syncQualityChain();
+        updateUI();
+        showToast(qualityVoiceEQ ? 'Voice Clarity EQ enabled' : 'Voice EQ bypassed', 'info');
+      });
+      els.btnQualityComp.addEventListener('click', () => {
+        qualityCompressor = !qualityCompressor;
+        syncQualityChain();
+        updateUI();
+        showToast(qualityCompressor ? 'Compressor / Limiter enabled' : 'Compressor bypassed', 'info');
+      });
+      els.btnZoomIn.addEventListener('click', () => {
+        const tab = getActiveTab();
+        if (!tab) return;
+        tab.zoom = Math.min(20, tab.zoom * 1.5);
+        updateUI();
+        drawWaveform();
+        updatePanSlider();
+      });
+      els.btnZoomOut.addEventListener('click', () => {
+        const tab = getActiveTab();
+        if (!tab) return;
+        tab.zoom = Math.max(1, tab.zoom / 1.5);
+        updateUI();
+        drawWaveform();
+        updatePanSlider();
+      });
+      els.btnFit.addEventListener('click', () => {
+        const tab = getActiveTab();
+        if (!tab) return;
+        tab.zoom = 1;
+        els.waveformScroll.scrollLeft = 0;
+        updateUI();
+        drawWaveform();
+        updatePanSlider();
+      });
+
+      els.panSlider.addEventListener('input', (e) => {
+        const pct = parseFloat(e.target.value) / 100;
+        const maxScroll = Math.max(0, els.waveformScroll.scrollWidth - els.waveformScroll.clientWidth);
+        els.waveformScroll.scrollLeft = maxScroll * pct;
+        if (els.panPercent) els.panPercent.textContent = `${Math.round(pct * 100)}%`;
+      });
+      els.btnPanLeft.addEventListener('click', () => {
+        els.waveformScroll.scrollLeft -= els.waveformScroll.clientWidth * 0.4;
+        updatePanSlider();
+      });
+      els.btnPanRight.addEventListener('click', () => {
+        els.waveformScroll.scrollLeft += els.waveformScroll.clientWidth * 0.4;
+        updatePanSlider();
+      });
+      els.waveformScroll.addEventListener('scroll', updatePanSlider, { passive: true });
+
+      els.btnPlay.addEventListener('click', () => {
+        const tab = getActiveTab();
+        if (!tab || !tab.buffer) return;
+        if (isPlaying) stopPlayback();
+        else startPlayback(tab.playhead);
+      });
+
+      els.btnStop.addEventListener('click', () => {
+        const tab = getActiveTab();
+        stopPlayback();
+        if (tab) tab.playhead = 0;
+        updateUI();
+        drawWaveform();
+      });
+
+      els.btnPlaySelection.addEventListener('click', () => {
+        const tab = getActiveTab();
+        const sel = getNormalizedSelection(tab);
+        if (!sel) return;
+        startPlayback(sel[0], sel[1]);
+      });
+
+      els.btnLoop.addEventListener('click', () => {
+        isLooping = !isLooping;
+        updateUI();
+        showToast(isLooping ? 'Loop playback enabled' : 'Loop playback disabled', 'info');
+      });
+
+      els.speedSelect.addEventListener('change', (e) => {
+        playbackRate = parseFloat(e.target.value) || 1;
+        if (sourceNode) sourceNode.playbackRate.value = playbackRate;
+      });
+
+      els.btnClearSel.addEventListener('click', () => {
+        const tab = getActiveTab();
+        if (!tab) return;
+        tab.selStart = null;
+        tab.selEnd = null;
+        updateUI();
+        drawWaveform();
+      });
+
+      els.btnMute.addEventListener('click', () => {
+        isMuted = !isMuted;
+        if (isMuted) {
+          lastVolume = parseFloat(els.volumeSlider.value) || 1;
+          els.volumeSlider.value = 0;
+          els.volumeLabel.textContent = '0%';
+          if (gainNode) gainNode.gain.value = 0;
+          els.iconVolOn.classList.add('hidden');
+          els.iconVolOff.classList.remove('hidden');
+        } else {
+          const restore = lastVolume > 0 ? lastVolume : 1;
+          els.volumeSlider.value = restore;
+          els.volumeLabel.textContent = `${Math.round(restore * 100)}%`;
+          if (gainNode) gainNode.gain.value = restore;
+          els.iconVolOn.classList.remove('hidden');
+          els.iconVolOff.classList.add('hidden');
+        }
+      });
+
+      els.volumeSlider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        isMuted = v === 0;
+        if (v > 0) lastVolume = v;
+        els.volumeLabel.textContent = `${Math.round(v * 100)}%`;
+        els.iconVolOn.classList.toggle('hidden', isMuted);
+        els.iconVolOff.classList.toggle('hidden', !isMuted);
+        if (gainNode) gainNode.gain.value = v;
+      });
+
+      // Drag and drop
+      ['dragenter', 'dragover'].forEach((ev) => {
+        els.dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.dragOverlay.classList.remove('hidden');
+        });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        els.dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.dragOverlay.classList.add('hidden');
+        });
+      });
+      els.dropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer.files[0];
+        if (file) loadAudioFile(file);
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+        const mod = e.ctrlKey || e.metaKey;
+        const tab = getActiveTab();
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (tab && tab.buffer) els.btnPlay.click();
+        } else if (mod && e.key.toLowerCase() === 'c') {
+          if (hasSelection(tab)) { e.preventDefault(); opCopy(); }
+        } else if (mod && e.key.toLowerCase() === 'x') {
+          if (hasSelection(tab)) { e.preventDefault(); opCut(); }
+        } else if (mod && e.key.toLowerCase() === 'v') {
+          if (tab && tab.buffer && clipboardBuffer) { e.preventDefault(); opPaste(); }
+        } else if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault(); opUndo();
+        } else if (mod && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+          e.preventDefault(); opRedo();
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (hasSelection(tab)) { e.preventDefault(); opDelete(); }
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (getActiveTab()) drawWaveform();
+        updatePanSlider();
+      });
+
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
